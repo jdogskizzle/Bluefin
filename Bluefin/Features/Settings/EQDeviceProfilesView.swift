@@ -7,37 +7,51 @@
 
 import SwiftUI
 
-/// Lets the user rename each audio output Bluefin has seen (a specific Bluetooth device, CarPlay,
-/// the phone's own speaker, …) and assign it an Equalizer preset, auto-applied whenever that output
-/// becomes active again — see `EQDeviceProfileStore`.
+/// Auto EQ's subpage of the Equalizer screen: the global on/off switch, the connected output, and
+/// every other output Bluefin has seen, each with an assigned preset — see `EQDeviceProfileStore`.
 struct EQDeviceProfilesView: View {
     @ObservedObject private var deviceStore = EQDeviceProfileStore.shared
     @ObservedObject private var eqSettings = EqualizerSettings.shared
     @State private var renamingDevice: EQDeviceProfile?
     @State private var renameText = ""
 
+    private var otherDevices: [EQDeviceProfile] {
+        deviceStore.devices.filter { $0.id != deviceStore.currentDeviceId }
+    }
+
     var body: some View {
-        Group {
-            if deviceStore.devices.isEmpty {
-                ContentUnavailableView(
-                    "No Devices Yet",
-                    systemImage: "hifispeaker",
-                    description: Text("Connect headphones, a car, or another audio output once and it'll show up here to assign an EQ preset to.")
-                )
-            } else {
-                List {
-                    Section {
-                        ForEach(deviceStore.devices) { device in
-                            deviceRow(device)
-                        }
-                    } footer: {
-                        Text("Every device starts on \"Default\" (flat, no coloration) until you assign it a preset.")
-                    }
+        List {
+            Section {
+                Toggle("Auto EQ", isOn: $deviceStore.isEnabled)
+            } footer: {
+                Text(deviceStore.isEnabled
+                    ? "Switches to each device's preset whenever it connects. Presets you pick or save on the Equalizer screen are assigned to the connected device."
+                    : "Off: the Equalizer keeps whatever preset you pick, no matter what's connected.")
+            }
+
+            Section("Connected") {
+                if let device = deviceStore.currentDevice {
+                    deviceRow(device, isCurrent: true)
+                } else {
+                    Text("No audio output detected")
+                        .foregroundStyle(.secondary)
                 }
-                .listStyle(.plain)
+            }
+
+            if !otherDevices.isEmpty {
+                Section {
+                    ForEach(otherDevices) { device in
+                        deviceRow(device, isCurrent: false)
+                    }
+                } header: {
+                    Text("Other Devices")
+                } footer: {
+                    Text("Every device starts on \"Default\" (flat) until you assign it a preset. Swipe to rename or remove.")
+                }
             }
         }
-        .navigationTitle("Auto EQ by Device")
+        .avoidsMiniPlayer()
+        .navigationTitle("Auto EQ")
         .navigationBarTitleDisplayMode(.inline)
         .alert("Rename Device", isPresented: Binding(
             get: { renamingDevice != nil },
@@ -53,10 +67,10 @@ struct EQDeviceProfilesView: View {
         }
     }
 
-    private func deviceRow(_ device: EQDeviceProfile) -> some View {
+    private func deviceRow(_ device: EQDeviceProfile, isCurrent: Bool) -> some View {
         HStack(spacing: 12) {
             Image(systemName: device.icon)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 .frame(width: 28)
 
             Text(device.name)
@@ -96,10 +110,13 @@ struct EQDeviceProfilesView: View {
             .tint(.blue)
         }
         .swipeActions(edge: .trailing) {
-            Button(role: .destructive) {
-                deviceStore.remove(device)
-            } label: {
-                Label("Remove", systemImage: "trash")
+            // The connected device can't be removed — it'd just be re-registered on the next route change.
+            if !isCurrent {
+                Button(role: .destructive) {
+                    deviceStore.remove(device)
+                } label: {
+                    Label("Remove", systemImage: "trash")
+                }
             }
         }
     }

@@ -59,15 +59,30 @@ final class EQDeviceProfileStore: ObservableObject {
 
     @Published private(set) var devices: [EQDeviceProfile] = []
 
+    /// Off means the "manual" EQ: whatever preset/bands the user picked stay put across route
+    /// changes. Devices are still tracked while off, so turning it back on picks up where it left off.
+    @Published var isEnabled: Bool {
+        didSet {
+            UserDefaults.standard.set(isEnabled, forKey: Self.enabledDefaultsKey)
+            if isEnabled, let currentDevice { apply(currentDevice) }
+        }
+    }
+
+    /// The active output's uid. Also dedupes route-change notifications — some fire for reasons other
+    /// than the output actually changing (e.g. a category/mode change) and would otherwise re-apply
+    /// the profile and visibly reset the Equalizer screen mid-interaction.
+    @Published private(set) var currentDeviceId: String?
+
+    var currentDevice: EQDeviceProfile? {
+        devices.first { $0.id == currentDeviceId }
+    }
+
     private static let defaultsKey = "com.bluefin.eq.deviceProfiles"
+    private static let enabledDefaultsKey = "com.bluefin.eq.autoEnabled"
     private var routeChangeObserver: NSObjectProtocol?
-    /// Avoids re-applying the same device's profile (and re-triggering `activePresetId`/gain
-    /// `@Published` updates) on every route-change notification — some fire for reasons other than
-    /// the active output actually changing (e.g. a category/mode change) and would otherwise cause
-    /// the Equalizer screen to visibly reset mid-interaction for no reason.
-    private var lastAppliedDeviceId: String?
 
     private init() {
+        isEnabled = UserDefaults.standard.object(forKey: Self.enabledDefaultsKey) as? Bool ?? true
         load()
         #if canImport(UIKit)
         observeRouteChanges()
@@ -94,9 +109,20 @@ final class EQDeviceProfileStore: ObservableObject {
         guard let index = devices.firstIndex(where: { $0.id == device.id }) else { return }
         devices[index].presetId = presetId
         persist()
-        if device.id == lastAppliedDeviceId {
+        if isEnabled, device.id == currentDeviceId {
             apply(devices[index])
         }
+    }
+
+    /// Mirrors a preset picked on the Equalizer screen onto the connected device while Auto EQ is on,
+    /// so what the user is auditioning is what that device keeps. Doesn't re-apply — the Equalizer
+    /// screen has already loaded it.
+    func assignToCurrentDevice(_ presetId: UUID?) {
+        guard isEnabled, let index = devices.firstIndex(where: { $0.id == currentDeviceId }),
+            devices[index].presetId != presetId
+        else { return }
+        devices[index].presetId = presetId
+        persist()
     }
 
     func remove(_ device: EQDeviceProfile) {
@@ -140,12 +166,12 @@ final class EQDeviceProfileStore: ObservableObject {
 
     func applyProfileForCurrentRoute() {
         guard let output = AVAudioSession.sharedInstance().currentRoute.outputs.first,
-            output.uid != lastAppliedDeviceId
+            output.uid != currentDeviceId
         else { return }
-        lastAppliedDeviceId = output.uid
         let device = registerIfNeeded(
             uid: output.uid, defaultName: output.portName, portType: output.portType.rawValue)
-        apply(device)
+        currentDeviceId = output.uid
+        if isEnabled { apply(device) }
     }
     #endif
 

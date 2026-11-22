@@ -52,11 +52,17 @@ final class EqualizerSettings: ObservableObject {
         }
     }
 
-    @Published var activePresetId: UUID?
+    /// Stays set while the bands are moved away from the preset's saved gains — see `hasUnsavedChanges`.
+    @Published var activePresetId: UUID? {
+        didSet {
+            UserDefaults.standard.set(activePresetId?.uuidString, forKey: Self.activePresetDefaultsKey)
+        }
+    }
 
     private static let enabledDefaultsKey = "com.bluefin.eq.enabled"
     private static let gainsDefaultsKey = "com.bluefin.eq.gains"
     private static let presetsDefaultsKey = "com.bluefin.eq.presets"
+    private static let activePresetDefaultsKey = "com.bluefin.eq.activePresetId"
 
     private init() {
         isEnabled = UserDefaults.standard.bool(forKey: Self.enabledDefaultsKey)
@@ -67,7 +73,29 @@ final class EqualizerSettings: ObservableObject {
         } else {
             presets = []
         }
+        let storedActiveId = UserDefaults.standard.string(forKey: Self.activePresetDefaultsKey)
+            .flatMap(UUID.init(uuidString:))
+        activePresetId = presets.contains { $0.id == storedActiveId } ? storedActiveId : nil
         pushToEngine()
+    }
+
+    var activePreset: EqualizerPreset? {
+        presets.first { $0.id == activePresetId }
+    }
+
+    var hasUnsavedChanges: Bool {
+        guard let activePreset else { return false }
+        return activePreset.gains != gains
+    }
+
+    func saveChangesToActivePreset() {
+        guard let index = presets.firstIndex(where: { $0.id == activePresetId }) else { return }
+        presets[index].gains = gains
+    }
+
+    func discardChanges() {
+        guard let activePreset else { return }
+        gains = activePreset.gains
     }
 
     private func pushToEngine() {
