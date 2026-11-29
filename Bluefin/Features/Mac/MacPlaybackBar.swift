@@ -17,48 +17,55 @@ struct MacPlaybackBar: View {
 
     static let height: CGFloat = 64
 
+    /// Always on screen, like Music for Mac — with nothing loaded it reads "Not Playing" and the
+    /// transport is disabled.
     var body: some View {
-        if let item = player.currentItem {
-            HStack(spacing: 16) {
-                nowPlaying(item)
-                    .frame(minWidth: 180, maxWidth: 280, alignment: .leading)
+        let item = player.currentItem
+        HStack(spacing: 16) {
+            nowPlaying(item)
+                .frame(minWidth: 180, maxWidth: 280, alignment: .leading)
 
-                Spacer(minLength: 8)
+            Spacer(minLength: 8)
 
-                VStack(spacing: 4) {
-                    transport
-                    scrubber(for: item)
-                }
-                .frame(minWidth: 260, maxWidth: 460)
-
-                Spacer(minLength: 8)
-
-                trailingControls
-                    .frame(minWidth: 180, maxWidth: 280, alignment: .trailing)
+            VStack(spacing: 4) {
+                transport
+                scrubber(for: item)
             }
-            .padding(.horizontal, 14)
-            .frame(height: Self.height)
-            .modifier(BarBackground())
+            .frame(minWidth: 260, maxWidth: 460)
+            .disabled(item == nil)
+
+            Spacer(minLength: 8)
+
+            trailingControls
+                .frame(minWidth: 180, maxWidth: 280, alignment: .trailing)
         }
+        .padding(.horizontal, 14)
+        .frame(height: Self.height)
+        .modifier(BarBackground())
     }
 
-    private func nowPlaying(_ item: BaseItemDto) -> some View {
+    private func nowPlaying(_ item: BaseItemDto?) -> some View {
         HStack(spacing: 10) {
-            CachedAsyncImage(itemId: item.artworkItemId) { image in
-                image.resizable().aspectRatio(contentMode: .fill)
-            } placeholder: {
-                RoundedRectangle(cornerRadius: 6)
-                    .fill(Color.secondary.opacity(0.15))
-                    .overlay(Image(systemName: "music.note").foregroundStyle(.secondary))
+            Group {
+                if let item {
+                    CachedAsyncImage(itemId: item.artworkItemId) { image in
+                        image.resizable().aspectRatio(contentMode: .fill)
+                    } placeholder: {
+                        artworkPlaceholder
+                    }
+                } else {
+                    artworkPlaceholder
+                }
             }
             .frame(width: 44, height: 44)
             .clipShape(RoundedRectangle(cornerRadius: 6))
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.Name)
+                Text(item?.Name ?? "Not Playing")
                     .font(.callout.weight(.medium))
+                    .foregroundStyle(item == nil ? .secondary : .primary)
                     .lineLimit(1)
-                if let artist = item.AlbumArtist ?? item.Artists?.first {
+                if let artist = item?.AlbumArtist ?? item?.Artists?.first {
                     Text(artist)
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -66,6 +73,12 @@ struct MacPlaybackBar: View {
                 }
             }
         }
+    }
+
+    private var artworkPlaceholder: some View {
+        RoundedRectangle(cornerRadius: 6)
+            .fill(Color.secondary.opacity(0.15))
+            .overlay(Image(systemName: "music.note").foregroundStyle(.secondary))
     }
 
     private var transport: some View {
@@ -91,8 +104,8 @@ struct MacPlaybackBar: View {
         .font(.title3)
     }
 
-    private func scrubber(for item: BaseItemDto) -> some View {
-        let duration = Double(item.RunTimeTicks ?? 0) / 10_000_000
+    private func scrubber(for item: BaseItemDto?) -> some View {
+        let duration = Double(item?.RunTimeTicks ?? 0) / 10_000_000
         return HStack(spacing: 8) {
             Text(formatted(isScrubbing ? scrubTime : player.currentTime))
                 .frame(width: 38, alignment: .trailing)

@@ -37,11 +37,9 @@ struct MacRootView: View {
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay(alignment: .bottom) {
-                    if player.currentItem != nil {
-                        MacPlaybackBar(inspectorPanel: $inspectorPanel)
-                            .padding(.horizontal, 20)
-                            .padding(.bottom, 16)
-                    }
+                    MacPlaybackBar(inspectorPanel: $inspectorPanel)
+                        .padding(.horizontal, 20)
+                        .padding(.bottom, 16)
                 }
         }
         .inspector(isPresented: Binding(

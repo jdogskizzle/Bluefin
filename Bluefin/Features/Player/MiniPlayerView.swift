@@ -104,11 +104,18 @@ extension MiniPlayerView {
 }
 
 private struct AvoidsMiniPlayerModifier: ViewModifier {
+    #if os(macOS)
+    private let isMac = true
+    #else
+    private let isMac = false
+    #endif
+
     @ObservedObject private var player = AudioPlayerManager.shared
 
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom) {
-            if player.currentItem != nil {
+            // The Mac playback bar is always on screen, so always leave room for it there.
+            if player.currentItem != nil || isMac {
                 Color.clear.frame(height: MiniPlayerView.reservedHeight)
             }
         }

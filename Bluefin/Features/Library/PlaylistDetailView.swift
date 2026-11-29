@@ -220,17 +220,28 @@ struct PlaylistDetailView: View {
     }
 
     private var header: some View {
-        VStack(spacing: 8) {
-            CachedAsyncImage(itemId: playlist.Id) { image in
-                image.resizable().aspectRatio(contentMode: .fill)
-            } placeholder: {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.secondary.opacity(0.15))
-                    .overlay(Image(systemName: "music.note.list").font(.largeTitle).foregroundStyle(.secondary))
+        #if os(macOS)
+        // Music for Mac style: modest artwork on the left, title and actions beside it.
+        HStack(alignment: .bottom, spacing: 24) {
+            artwork
+                .frame(width: 220, height: 220)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(displayName)
+                    .font(.largeTitle.weight(.bold))
+                    .lineLimit(2)
+                Text(summaryText)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                PlayShuffleBar(songs: displayedItems)
+                    .frame(maxWidth: 320)
+                    .padding(.top, 12)
             }
-            .id(imageVersion)
-            .aspectRatio(1, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            Spacer(minLength: 0)
+        }
+        .padding(24)
+        #else
+        VStack(spacing: 8) {
+            artwork
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 32)
 
@@ -251,6 +262,20 @@ struct PlaylistDetailView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
+        #endif
+    }
+
+    private var artwork: some View {
+        CachedAsyncImage(itemId: playlist.Id) { image in
+            image.resizable().aspectRatio(contentMode: .fill)
+        } placeholder: {
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color.secondary.opacity(0.15))
+                .overlay(Image(systemName: "music.note.list").font(.largeTitle).foregroundStyle(.secondary))
+        }
+        .id(imageVersion)
+        .aspectRatio(1, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
     private var summaryText: String {

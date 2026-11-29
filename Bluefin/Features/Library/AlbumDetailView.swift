@@ -132,6 +132,36 @@ struct AlbumDetailView: View {
     }
 
     private var header: some View {
+        #if os(macOS)
+        // Music for Mac style: modest artwork on the left, title and actions beside it.
+        HStack(alignment: .bottom, spacing: 24) {
+            artwork
+                .frame(width: 220, height: 220)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(album.Name)
+                    .font(.largeTitle.weight(.bold))
+                    .lineLimit(2)
+                if let artistName = album.AlbumArtist {
+                    Button(artistName) {
+                        if let artist { AppNavigator.shared.navigate(to: .artistAlbums(artist)) }
+                    }
+                    .buttonStyle(.plain)
+                    .font(.title3)
+                    .foregroundStyle(.tint)
+                }
+                if let year = album.ProductionYear {
+                    Text(String(year))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                PlayShuffleBar(songs: viewModel.items)
+                    .frame(maxWidth: 320)
+                    .padding(.top, 12)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(24)
+        #else
         VStack(spacing: 8) {
             artistLink
 
@@ -141,6 +171,7 @@ struct AlbumDetailView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
+        #endif
     }
 
     @ViewBuilder
@@ -158,15 +189,7 @@ struct AlbumDetailView: View {
 
     private var artworkAndTitle: some View {
         VStack(spacing: 8) {
-            CachedAsyncImage(itemId: album.Id) { image in
-                image.resizable().aspectRatio(contentMode: .fill)
-            } placeholder: {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.secondary.opacity(0.15))
-                    .overlay(Image(systemName: "square.stack").font(.largeTitle).foregroundStyle(.secondary))
-            }
-            .aspectRatio(1, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            artwork
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 32)
 
@@ -183,6 +206,18 @@ struct AlbumDetailView: View {
             }
             .padding(.horizontal)
         }
+    }
+
+    private var artwork: some View {
+        CachedAsyncImage(itemId: album.Id) { image in
+            image.resizable().aspectRatio(contentMode: .fill)
+        } placeholder: {
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color.secondary.opacity(0.15))
+                .overlay(Image(systemName: "square.stack").font(.largeTitle).foregroundStyle(.secondary))
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
     private func resolveArtist() async {

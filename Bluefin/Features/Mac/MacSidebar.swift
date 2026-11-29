@@ -45,6 +45,17 @@ struct MacSidebar: View {
             }
         }
         .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom) {
+            SettingsLink {
+                Label("Settings", systemImage: "gearshape")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
         .task { await loadPlaylists() }
         .onReceive(LibraryCacheChangeCenter.didChange.filter { $0 == "playlists" }) { _ in
             Task { await loadPlaylists() }

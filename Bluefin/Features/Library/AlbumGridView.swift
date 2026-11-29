@@ -24,7 +24,11 @@ struct AlbumGridView: View {
     @State private var artistSongs: [BaseItemDto] = []
     @State private var showRemoveDownloadConfirmation = false
 
+    #if os(macOS)
+    private let columns = [GridItem(.adaptive(minimum: 150, maximum: 190), spacing: 20)]
+    #else
     private let columns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
+    #endif
 
     /// Only an artist's own albums page (identified by having a banner) sorts by release date via
     /// `AlbumSortPreference` — the plain top-level Albums grid has its own, separate sort options

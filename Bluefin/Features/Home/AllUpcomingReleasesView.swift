@@ -18,7 +18,11 @@ struct AllUpcomingReleasesView: View {
     @ObservedObject private var releaseCache = LidarrReleaseCache.shared
     @ObservedObject private var client = LidarrAPIClient.shared
 
+    #if os(macOS)
+    private let columns = [GridItem(.adaptive(minimum: 150, maximum: 190), spacing: 20)]
+    #else
     private let columns = [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)]
+    #endif
 
     var body: some View {
         Group {
