@@ -21,25 +21,29 @@ struct MacPlaybackBar: View {
     /// transport is disabled.
     var body: some View {
         let item = player.currentItem
+        // No hard minimum widths: they summed to more than a narrow detail column (small window, or
+        // the inspector open), so the bar overflowed and both ends were clipped. The title truncates,
+        // the transport keeps priority, and the volume slider drops out when space runs short.
         HStack(spacing: 16) {
             nowPlaying(item)
-                .frame(minWidth: 180, maxWidth: 280, alignment: .leading)
-
-            Spacer(minLength: 8)
+                .frame(maxWidth: 260, alignment: .leading)
 
             VStack(spacing: 4) {
                 transport
                 scrubber(for: item)
             }
-            .frame(minWidth: 260, maxWidth: 460)
+            .frame(minWidth: 200, maxWidth: 460)
+            .layoutPriority(1)
             .disabled(item == nil)
 
-            Spacer(minLength: 8)
-
-            trailingControls
-                .frame(minWidth: 180, maxWidth: 280, alignment: .trailing)
+            ViewThatFits(in: .horizontal) {
+                trailingControls(showsVolumeSlider: true)
+                trailingControls(showsVolumeSlider: false)
+            }
+            .frame(maxWidth: 260, alignment: .trailing)
         }
-        .padding(.horizontal, 14)
+        .padding(.leading, 14)
+        .padding(.trailing, 24)
         .frame(height: Self.height)
         .modifier(BarBackground())
     }
@@ -135,14 +139,16 @@ struct MacPlaybackBar: View {
         .foregroundStyle(.secondary)
     }
 
-    private var trailingControls: some View {
+    private func trailingControls(showsVolumeSlider: Bool) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: player.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                .foregroundStyle(.secondary)
-                .frame(width: 18)
-            Slider(value: $player.volume, in: 0...1)
-                .controlSize(.mini)
-                .frame(width: 90)
+            if showsVolumeSlider {
+                Image(systemName: player.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 18)
+                Slider(value: $player.volume, in: 0...1)
+                    .controlSize(.mini)
+                    .frame(width: 90)
+            }
 
             RoutePickerView()
                 .frame(width: 22, height: 22)

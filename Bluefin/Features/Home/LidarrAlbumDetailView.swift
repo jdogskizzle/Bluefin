@@ -67,16 +67,30 @@ struct LidarrAlbumDetailView: View {
     }
 
     private var artworkAndTitle: some View {
-        VStack(spacing: 8) {
-            CachedRemoteImage(url: release.coverImageURL(serverURL: client.serverURL, apiKey: client.apiKey)) { image in
-                image.resizable().aspectRatio(contentMode: .fill)
-            } placeholder: {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.secondary.opacity(0.15))
-                    .overlay(Image(systemName: "opticaldisc").font(.largeTitle).foregroundStyle(.secondary))
+        #if os(macOS)
+        // Music for Mac style: modest artwork on the left, title beside it.
+        HStack(alignment: .bottom, spacing: 24) {
+            artwork
+                .frame(width: 220, height: 220)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(release.title)
+                    .font(.largeTitle.weight(.bold))
+                    .lineLimit(2)
+                Text(release.artistName)
+                    .font(.title3)
+                    .foregroundStyle(artist == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tint))
+                if let releaseDate = release.releaseDate {
+                    Text("Releases \(releaseDate.formatted(date: .abbreviated, time: .omitted))")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
             }
-            .aspectRatio(1, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            Spacer(minLength: 0)
+        }
+        .padding(24)
+        #else
+        VStack(spacing: 8) {
+            artwork
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 32)
 
@@ -99,6 +113,19 @@ struct LidarrAlbumDetailView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
+        #endif
+    }
+
+    private var artwork: some View {
+        CachedRemoteImage(url: release.coverImageURL(serverURL: client.serverURL, apiKey: client.apiKey)) { image in
+            image.resizable().aspectRatio(contentMode: .fill)
+        } placeholder: {
+            RoundedRectangle(cornerRadius: 8)
+                .fill(Color.secondary.opacity(0.15))
+                .overlay(Image(systemName: "opticaldisc").font(.largeTitle).foregroundStyle(.secondary))
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 
     private func resolveArtist() async {
