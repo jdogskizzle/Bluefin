@@ -36,10 +36,10 @@ struct LoginView: View {
                         
                         TextField("http://jellyfin.example.com:8096", text: $viewModel.serverURLString)
                             .padding()
-                            .background(Color(.secondarySystemBackground))
+                            .background(Color.fieldBackground)
                             .cornerRadius(10)
-                            .keyboardType(.URL)
-                            .textInputAutocapitalization(.never)
+                            .urlKeyboard()
+                            .noAutocapitalization()
                             .disableAutocorrection(true)
                     }
                     
@@ -51,9 +51,9 @@ struct LoginView: View {
                         
                         TextField("Jellyfin username", text: $viewModel.username)
                             .padding()
-                            .background(Color(.secondarySystemBackground))
+                            .background(Color.fieldBackground)
                             .cornerRadius(10)
-                            .textInputAutocapitalization(.never)
+                            .noAutocapitalization()
                             .disableAutocorrection(true)
                     }
                     
@@ -65,9 +65,9 @@ struct LoginView: View {
                         
                         SecureField("Required if set", text: $viewModel.passwordString)
                             .padding()
-                            .background(Color(.secondarySystemBackground))
+                            .background(Color.fieldBackground)
                             .cornerRadius(10)
-                            .textInputAutocapitalization(.never)
+                            .noAutocapitalization()
                             .disableAutocorrection(true)
                     }
                 }
@@ -108,7 +108,7 @@ struct LoginView: View {
                 .padding(.horizontal, 24)
                 .padding(.bottom, 32)
             }
-            .navigationBarHidden(true)
+            .hidesNavigationBar()
         }
     }
 }

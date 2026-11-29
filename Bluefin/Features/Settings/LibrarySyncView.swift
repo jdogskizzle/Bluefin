@@ -50,7 +50,7 @@ struct LibrarySyncView: View {
             }
             .padding()
             .navigationTitle("Sync Library")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") { dismiss() }

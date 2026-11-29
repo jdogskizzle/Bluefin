@@ -6,11 +6,11 @@
 //
 
 import SwiftUI
-#if canImport(UIKit)
 import AVKit
 
 /// Wraps the system AirPlay/Bluetooth output picker (AVRoutePickerView), which presents
 /// the route selection sheet itself on tap — no action wiring needed on our end.
+#if canImport(UIKit)
 struct RoutePickerView: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
@@ -21,5 +21,15 @@ struct RoutePickerView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: AVRoutePickerView, context: Context) {}
+}
+#else
+struct RoutePickerView: NSViewRepresentable {
+    func makeNSView(context: Context) -> AVRoutePickerView {
+        let view = AVRoutePickerView()
+        view.isRoutePickerButtonBordered = false
+        return view
+    }
+
+    func updateNSView(_ nsView: AVRoutePickerView, context: Context) {}
 }
 #endif

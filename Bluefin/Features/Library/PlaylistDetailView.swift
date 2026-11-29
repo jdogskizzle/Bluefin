@@ -8,7 +8,6 @@
 import Combine
 import PhotosUI
 import SwiftUI
-import UIKit
 
 struct PlaylistDetailView: View {
     let playlist: BaseItemDto
@@ -126,9 +125,9 @@ struct PlaylistDetailView: View {
             }
         }
         .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .trailingBar) {
                 Menu {
                     Picker("Sort", selection: sortOrderBinding) {
                         Text("Playlist Order").tag(PlaylistSortOrder.playlistOrder)
@@ -212,8 +211,7 @@ struct PlaylistDetailView: View {
     private func applyNewImage(_ item: PhotosPickerItem?) async {
         guard let item,
               let data = try? await item.loadTransferable(type: Data.self),
-              let uiImage = UIImage(data: data),
-              let jpegData = uiImage.jpegData(compressionQuality: 0.85) else { return }
+              let jpegData = PlatformImage.jpegData(from: data) else { return }
         selectedPhotoItem = nil
         let succeeded = await PlaylistActionService.updatePlaylistImage(playlist, imageData: jpegData, mimeType: "image/jpeg")
         if succeeded {

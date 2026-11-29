@@ -34,11 +34,11 @@ struct LidarrSettingsView: View {
             } else {
                 Section {
                     TextField("Server URL", text: $serverURLString)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
+                        .urlKeyboard()
+                        .noAutocapitalization()
                         .autocorrectionDisabled()
                     SecureField("API Key", text: $apiKeyString)
-                        .textInputAutocapitalization(.never)
+                        .noAutocapitalization()
                         .autocorrectionDisabled()
                 } footer: {
                     if let errorMessage {
@@ -67,7 +67,7 @@ struct LidarrSettingsView: View {
         }
         .avoidsMiniPlayer()
         .navigationTitle("Lidarr")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
     }
 
     private func connect() {

@@ -69,9 +69,9 @@ struct ArtistConcertsView: View {
         }
         .avoidsMiniPlayer()
         .navigationTitle(concerts.artistName)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .trailingBar) {
                 Menu {
                     Button(role: .destructive) {
                         TicketmasterBlacklistStore.shared.blacklist(artistId: concerts.artistId, artistName: concerts.artistName)

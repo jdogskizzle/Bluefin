@@ -47,7 +47,7 @@ struct LidarrAlbumDetailView: View {
         .listStyle(.plain)
         .avoidsMiniPlayer()
         .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .task {
             await resolveArtist()
         }

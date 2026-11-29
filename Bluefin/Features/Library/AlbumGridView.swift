@@ -155,10 +155,10 @@ struct AlbumGridView: View {
             }
         }
         .navigationTitle(bannerItemId != nil ? "" : title)
-        .navigationBarTitleDisplayMode(bannerItemId != nil ? .inline : .automatic)
-        .toolbarBackground(bannerItemId != nil ? .hidden : .automatic, for: .navigationBar)
+        .inlineNavigationTitle(bannerItemId != nil)
+        .navigationBarBackgroundHidden(bannerItemId != nil)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .trailingBar) {
                 if isArtistPage {
                     artistMenu
                 } else {

@@ -76,7 +76,7 @@ struct EqualizerView: View {
         .padding(.top)
         .avoidsMiniPlayer()
         .navigationTitle("Equalizer")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .alert("Save Preset", isPresented: $showSaveAlert) {
             TextField("Preset Name", text: $presetName)
             Button("Cancel", role: .cancel) {}
@@ -231,9 +231,9 @@ struct EqualizerPresetsView: View {
                 }
             }
             .navigationTitle("Presets")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .trailingBar) {
                     Button("Done") { dismiss() }
                 }
             }

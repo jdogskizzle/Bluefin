@@ -28,9 +28,9 @@ struct SongDetailsView: View {
                 }
             }
             .navigationTitle("Details")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .trailingBar) {
                     Button("Done") { dismiss() }
                 }
             }

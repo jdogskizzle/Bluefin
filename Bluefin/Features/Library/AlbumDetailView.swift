@@ -89,9 +89,9 @@ struct AlbumDetailView: View {
             }
         }
         .navigationTitle("")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            ToolbarItem(placement: .trailingBar) {
                 Menu {
                     Button {
                         AudioPlayerManager.shared.addToSubqueue(viewModel.items)

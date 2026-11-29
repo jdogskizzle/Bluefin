@@ -38,6 +38,6 @@ struct QualitySettingsView: View {
             }
         }
         .navigationTitle("Quality")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
     }
 }

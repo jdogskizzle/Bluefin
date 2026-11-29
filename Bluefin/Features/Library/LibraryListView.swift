@@ -52,7 +52,7 @@ struct LibraryListView: View {
         .navigationTitle(title)
         .toolbar {
             if itemType == .playlist {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .trailingBar) {
                     Button {
                         newPlaylistName = ""
                         showCreatePlaylistAlert = true

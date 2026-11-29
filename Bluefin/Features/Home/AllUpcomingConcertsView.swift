@@ -41,7 +41,7 @@ struct AllUpcomingConcertsView: View {
             }
         }
         .navigationTitle("Upcoming Concerts")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
     }
 
     private func row(for concerts: ArtistConcerts) -> some View {

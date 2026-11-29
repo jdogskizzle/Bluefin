@@ -40,7 +40,7 @@ struct AllUpcomingReleasesView: View {
             }
         }
         .navigationTitle("Upcoming Releases")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
     }
 
     private func releaseCell(for release: LidarrCalendarItem) -> some View {

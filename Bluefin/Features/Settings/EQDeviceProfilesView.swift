@@ -52,7 +52,7 @@ struct EQDeviceProfilesView: View {
         }
         .avoidsMiniPlayer()
         .navigationTitle("Auto EQ")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .alert("Rename Device", isPresented: Binding(
             get: { renamingDevice != nil },
             set: { if !$0 { renamingDevice = nil } }

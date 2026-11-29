@@ -96,7 +96,11 @@ extension MiniPlayerView {
     static let tabBarGap: CGFloat = 60
 
     /// Total space to reserve at the bottom of scrollable content so it clears the floating pill.
+    #if os(macOS)
+    static let reservedHeight: CGFloat = MacPlaybackBar.height + 28
+    #else
     static let reservedHeight: CGFloat = height + tabBarGap
+    #endif
 }
 
 private struct AvoidsMiniPlayerModifier: ViewModifier {

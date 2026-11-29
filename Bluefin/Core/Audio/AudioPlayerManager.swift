@@ -10,6 +10,8 @@ import Combine
 import MediaPlayer
 #if canImport(UIKit)
 import UIKit
+#else
+import AppKit
 #endif
 
 @MainActor
@@ -38,6 +40,14 @@ final class AudioPlayerManager: NSObject, ObservableObject {
     /// animation in place of the scrubber in `NowPlayingView`, since there's no meaningful
     /// percentage to show for a network fetch — just that something is happening.
     @Published private(set) var isLoadingTrack: Bool = false
+    /// The app's own output level (the Mac playback bar's slider). iOS leaves this at 1 and uses the
+    /// system volume instead.
+    @Published var volume: Float = UserDefaults.standard.object(forKey: "com.bluefin.volume") as? Float ?? 1 {
+        didSet {
+            engine.mainMixerNode.outputVolume = volume
+            UserDefaults.standard.set(volume, forKey: "com.bluefin.volume")
+        }
+    }
     /// How many of the entries immediately after `currentIndex` were manually queued via "Add to
     /// Queue" — always the contiguous run `[currentIndex+1, currentIndex+1+subqueueCount)`. That
     /// invariant is what makes a plain count sufficient instead of tracking membership per item:
@@ -245,6 +255,7 @@ final class AudioPlayerManager: NSObject, ObservableObject {
         engine.attach(eqNode)
         engine.connect(playerNode, to: eqNode, format: canonicalFormat)
         engine.connect(eqNode, to: engine.mainMixerNode, format: canonicalFormat)
+        engine.mainMixerNode.outputVolume = volume
         engine.prepare()
         do {
             try engine.start()
@@ -947,19 +958,17 @@ final class AudioPlayerManager: NSObject, ObservableObject {
     }
 
     private func loadArtwork(for item: BaseItemDto) {
-        #if canImport(UIKit)
         let itemId = item.artworkItemId
 
         Task {
             await ImageCache.shared.fetchAndStore(itemId: itemId)
             guard let data = await ImageCache.shared.data(itemId: itemId, imageType: "Primary"),
-                  let image = UIImage(data: data) else { return }
+                  let image = PlatformImage(data: data) else { return }
             let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
             guard var currentInfo = MPNowPlayingInfoCenter.default().nowPlayingInfo,
                   currentInfo[MPMediaItemPropertyTitle] as? String == item.Name else { return }
             currentInfo[MPMediaItemPropertyArtwork] = artwork
             MPNowPlayingInfoCenter.default().nowPlayingInfo = currentInfo
         }
-        #endif
     }
 }

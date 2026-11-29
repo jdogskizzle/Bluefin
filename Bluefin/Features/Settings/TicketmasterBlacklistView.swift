@@ -34,6 +34,6 @@ struct TicketmasterBlacklistView: View {
         }
         .avoidsMiniPlayer()
         .navigationTitle("Blacklisted Artists")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
     }
 }

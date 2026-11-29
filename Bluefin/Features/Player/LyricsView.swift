@@ -85,7 +85,7 @@ struct LyricsView: View {
                 }
             }
             .navigationTitle("Lyrics")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
         }
         .presentationDragIndicator(.visible)
         .task(id: player.currentItem?.Id) {

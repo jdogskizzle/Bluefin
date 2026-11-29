@@ -88,7 +88,7 @@ struct QueueView: View {
                 }
             }
             .navigationTitle("Queue")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
         }
         .presentationDragIndicator(.visible)
     }

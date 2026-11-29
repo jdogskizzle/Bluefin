@@ -46,7 +46,7 @@ struct TicketmasterRegionSettingsView: View {
         }
         .avoidsMiniPlayer()
         .navigationTitle("Region")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
     }
 
     private func regionRow(name: String, isSelected: Bool, action: @escaping () -> Void) -> some View {

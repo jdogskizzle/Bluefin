@@ -36,12 +36,12 @@ struct CachedRemoteImage<Content: View, Placeholder: View>: View {
     @ViewBuilder var content: (Image) -> Content
     @ViewBuilder var placeholder: () -> Placeholder
 
-    @State private var uiImage: UIImage?
+    @State private var uiImage: PlatformImage?
 
     var body: some View {
         Group {
             if let uiImage {
-                content(Image(uiImage: uiImage))
+                content(Image(platformImage: uiImage))
             } else {
                 placeholder()
             }
@@ -55,14 +55,14 @@ struct CachedRemoteImage<Content: View, Placeholder: View>: View {
     private func load() async {
         guard let url else { return }
 
-        if let cached = await RemoteImageCache.shared.data(for: url), let image = UIImage(data: cached) {
+        if let cached = await RemoteImageCache.shared.data(for: url), let image = PlatformImage(data: cached) {
             uiImage = image
             return
         }
 
         guard let (data, response) = try? await URLSession.shared.data(from: url),
               let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
-              let image = UIImage(data: data) else {
+              let image = PlatformImage(data: data) else {
             return
         }
 

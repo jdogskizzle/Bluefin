@@ -56,7 +56,7 @@ struct TicketmasterSettingsView: View {
                 Text("Connect to Ticketmaster to see upcoming concert dates for followed artists")
                 Section {
                     SecureField("API Key", text: $apiKeyString)
-                        .textInputAutocapitalization(.never)
+                        .noAutocapitalization()
                         .autocorrectionDisabled()
                 } footer: {
                     if let errorMessage {
@@ -100,7 +100,7 @@ struct TicketmasterSettingsView: View {
         }
         .avoidsMiniPlayer()
         .navigationTitle("Ticketmaster")
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
     }
 
     private func instructionRow(number: Int, text: LocalizedStringKey) -> some View {

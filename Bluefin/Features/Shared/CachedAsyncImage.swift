@@ -19,12 +19,12 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
     @ViewBuilder var content: (Image) -> Content
     @ViewBuilder var placeholder: () -> Placeholder
 
-    @State private var uiImage: UIImage?
+    @State private var uiImage: PlatformImage?
 
     var body: some View {
         Group {
             if let uiImage {
-                content(Image(uiImage: uiImage))
+                content(Image(platformImage: uiImage))
             } else {
                 placeholder()
             }
@@ -37,7 +37,7 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
 
     private func load() async {
         if let cached = await ImageCache.shared.data(itemId: itemId, imageType: imageType),
-           let image = UIImage(data: cached) {
+           let image = PlatformImage(data: cached) {
             uiImage = image
             return
         }
@@ -46,7 +46,7 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
         guard let url = JellyfinAPIClient.shared.imageURL(itemId: itemId, imageType: imageType, maxWidth: width) else { return }
         guard let (data, response) = try? await URLSession.shared.data(from: url),
               let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
-              let image = UIImage(data: data) else { return }
+              let image = PlatformImage(data: data) else { return }
 
         uiImage = image
         await ImageCache.shared.store(data, itemId: itemId, imageType: imageType)
