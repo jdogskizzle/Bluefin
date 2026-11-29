@@ -51,8 +51,14 @@ struct LoginView: View {
                             .fontWeight(.semibold)
                             .foregroundColor(.secondary)
                         
-                        TextField("Jellyfin username", text: $viewModel.username)
-                            .textContentType(.username)
+                        Group {
+                            #if os(macOS)
+                            CredentialTextField(placeholder: "Jellyfin username", text: $viewModel.username, kind: .username)
+                            #else
+                            TextField("Jellyfin username", text: $viewModel.username)
+                                .textContentType(.username)
+                            #endif
+                        }
                             .padding()
                             .background(Color.fieldBackground)
                             .cornerRadius(10)
@@ -66,8 +72,14 @@ struct LoginView: View {
                             .fontWeight(.semibold)
                             .foregroundColor(.secondary)
                         
-                        SecureField("Required if set", text: $viewModel.passwordString)
-                            .textContentType(.password)
+                        Group {
+                            #if os(macOS)
+                            CredentialTextField(placeholder: "Required if set", text: $viewModel.passwordString, kind: .password)
+                            #else
+                            SecureField("Required if set", text: $viewModel.passwordString)
+                                .textContentType(.password)
+                            #endif
+                        }
                             .padding()
                             .background(Color.fieldBackground)
                             .cornerRadius(10)
