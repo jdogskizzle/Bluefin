@@ -12,7 +12,9 @@ struct LoginView: View {
     @StateObject private var viewModel = LoginViewModel(apiClient: .shared)
     
     var body: some View {
-        NavigationView {
+        // Not `NavigationView`: on the Mac that becomes a two-column split view and squeezed this
+        // whole screen into the sidebar column.
+        NavigationStack {
             VStack(spacing: 24) {
                 Spacer()
                 
@@ -50,6 +52,7 @@ struct LoginView: View {
                             .foregroundColor(.secondary)
                         
                         TextField("Jellyfin username", text: $viewModel.username)
+                            .textContentType(.username)
                             .padding()
                             .background(Color.fieldBackground)
                             .cornerRadius(10)
@@ -64,6 +67,7 @@ struct LoginView: View {
                             .foregroundColor(.secondary)
                         
                         SecureField("Required if set", text: $viewModel.passwordString)
+                            .textContentType(.password)
                             .padding()
                             .background(Color.fieldBackground)
                             .cornerRadius(10)
@@ -105,9 +109,14 @@ struct LoginView: View {
                     .cornerRadius(12)
                 }
                 .disabled(viewModel.isLoading)
+                .buttonStyle(.plain)
+                .keyboardShortcut(.defaultAction)
                 .padding(.horizontal, 24)
                 .padding(.bottom, 32)
             }
+            .textFieldStyle(.plain)
+            .frame(maxWidth: 460)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .hidesNavigationBar()
         }
     }
