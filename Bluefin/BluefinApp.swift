@@ -82,11 +82,8 @@ struct BluefinApp: App {
 
         #if os(macOS)
         Settings {
-            NavigationStack {
-                SettingsView()
-            }
-            .frame(minWidth: 520, minHeight: 560)
-            .environmentObject(apiClient)
+            MacSettingsView()
+                .environmentObject(apiClient)
         }
         .modelContainer(Persistence.shared)
         #endif

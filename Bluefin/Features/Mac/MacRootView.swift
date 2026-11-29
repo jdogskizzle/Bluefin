@@ -25,6 +25,7 @@ struct MacRootView: View {
     @ObservedObject private var player = AudioPlayerManager.shared
     @ObservedObject private var navigator = AppNavigator.shared
     @ObservedObject private var apiClient = JellyfinAPIClient.shared
+    @ObservedObject private var syncManager = LibrarySyncManager.shared
     @State private var selection: MacSidebarItem? = .home
     @State private var inspectorPanel: MacInspectorPanel?
 
@@ -67,6 +68,17 @@ struct MacRootView: View {
 
     @ViewBuilder
     private var detail: some View {
+        if apiClient.selectedLibraryId == nil {
+            MacChooseLibraryView()
+        } else if syncManager.lastSyncedAt == nil {
+            MacSyncPromptView()
+        } else {
+            page
+        }
+    }
+
+    @ViewBuilder
+    private var page: some View {
         switch selection ?? .home {
         case .home:
             HomeView()
@@ -82,15 +94,7 @@ struct MacRootView: View {
     private func libraryStack(root: LibraryRoute) -> some View {
         NavigationStack(path: $navigator.libraryPath) {
             Group {
-                if apiClient.selectedLibraryId == nil {
-                    ContentUnavailableView(
-                        "No Music Library Selected",
-                        systemImage: "music.note.list",
-                        description: Text("Choose a music library in Settings (⌘,) to start browsing.")
-                    )
-                } else {
-                    LibraryDestinationView(route: root)
-                }
+                LibraryDestinationView(route: root)
             }
             .navigationDestination(for: LibraryRoute.self) { route in
                 LibraryDestinationView(route: route)
