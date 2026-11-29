@@ -7,21 +7,68 @@
 import Combine
 import SwiftUI
 
-/// The Settings window (⌘,), split into tabs the way Mac apps usually do, covering the same
-/// settings as the iPhone app's Settings tab.
+/// The Settings window (⌘,), laid out like System Settings: a sidebar of panes, with the selected
+/// pane on the right. Not a `TabView` of `NavigationStack`s — pushing a sub-page there replaced the
+/// window's tab toolbar, which left the selected tab and the back button pointing at the wrong pane.
 struct MacSettingsView: View {
+    @State private var pane: MacSettingsPane? = .general
+
     var body: some View {
-        TabView {
-            MacGeneralSettings()
-                .tabItem { Label("General", systemImage: "gearshape") }
-            MacPlaybackSettings()
-                .tabItem { Label("Playback", systemImage: "play.circle") }
-            MacStorageSettings()
-                .tabItem { Label("Storage", systemImage: "internaldrive") }
-            MacIntegrationSettings()
-                .tabItem { Label("Integrations", systemImage: "puzzlepiece.extension") }
+        NavigationSplitView {
+            List(MacSettingsPane.allCases, selection: $pane) { pane in
+                Label(pane.title, systemImage: pane.icon)
+                    .tag(pane)
+            }
+            .navigationSplitViewColumnWidth(190)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            NavigationStack {
+                paneView(pane ?? .general)
+            }
+            .formStyle(.grouped)
+            .id(pane)
         }
-        .frame(width: 560, height: 520)
+        .frame(minWidth: 760, minHeight: 560)
+    }
+
+    @ViewBuilder
+    private func paneView(_ pane: MacSettingsPane) -> some View {
+        switch pane {
+        case .general: MacGeneralSettings().navigationTitle("General")
+        case .quality: QualitySettingsView()
+        case .equalizer: EqualizerView()
+        case .storage: MacStorageSettings().navigationTitle("Storage")
+        case .lidarr: LidarrSettingsView()
+        case .ticketmaster: TicketmasterSettingsView()
+        }
+    }
+}
+
+enum MacSettingsPane: String, CaseIterable, Identifiable {
+    case general, quality, equalizer, storage, lidarr, ticketmaster
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .general: "General"
+        case .quality: "Quality"
+        case .equalizer: "Equalizer"
+        case .storage: "Storage"
+        case .lidarr: "Lidarr"
+        case .ticketmaster: "Ticketmaster"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .general: "gearshape"
+        case .quality: "waveform"
+        case .equalizer: "slider.vertical.3"
+        case .storage: "internaldrive"
+        case .lidarr: "arrow.down.app"
+        case .ticketmaster: "ticket"
+        }
     }
 }
 
@@ -110,20 +157,6 @@ private struct MacGeneralSettings: View {
     }
 }
 
-private struct MacPlaybackSettings: View {
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    NavigationLink("Equalizer") { EqualizerView() }
-                    NavigationLink("Quality") { QualitySettingsView() }
-                }
-            }
-            .formStyle(.grouped)
-        }
-    }
-}
-
 private struct MacStorageSettings: View {
     @StateObject private var viewModel = SettingsViewModel(apiClient: .shared)
     @State private var showClearDownloadsConfirmation = false
@@ -180,27 +213,6 @@ private struct MacStorageSettings: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This removes every downloaded song from this Mac. This can't be undone.")
-        }
-    }
-}
-
-private struct MacIntegrationSettings: View {
-    @ObservedObject private var lidarrClient = LidarrAPIClient.shared
-    @ObservedObject private var ticketmasterClient = TicketmasterAPIClient.shared
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    NavigationLink { LidarrSettingsView() } label: {
-                        LabeledContent("Lidarr", value: lidarrClient.isConnected ? "Connected" : "Not Connected")
-                    }
-                    NavigationLink { TicketmasterSettingsView() } label: {
-                        LabeledContent("Ticketmaster", value: ticketmasterClient.isConnected ? "Connected" : "Not Connected")
-                    }
-                }
-            }
-            .formStyle(.grouped)
         }
     }
 }
