@@ -261,7 +261,30 @@ final class AudioPlayerManager: NSObject, ObservableObject {
         }
     }
 
+    /// The node-timeline sample currently reaching the listener — the render clock minus the output
+    /// route's latency (noticeable over Bluetooth/AirPlay).
+    private func audibleSampleTime() -> AVAudioFramePosition? {
+        guard let nodeTime = playerNode.lastRenderTime,
+              let playerTime = playerNode.playerTime(forNodeTime: nodeTime) else { return nil }
+        #if canImport(UIKit)
+        let latencyFrames = AVAudioFramePosition(AVAudioSession.sharedInstance().outputLatency * canonicalFormat.sampleRate)
+        #else
+        let latencyFrames: AVAudioFramePosition = 0
+        #endif
+        return playerTime.sampleTime - latencyFrames
+    }
+
+    /// Whether the already-scheduled next track's first sample has actually been heard yet.
+    private func playheadHasReachedPendingTrack() -> Bool {
+        guard let pending = pendingNextSession, let nextStart = trackStartFrames[pending],
+              let audible = audibleSampleTime() else { return false }
+        return audible >= nextStart
+    }
+
     private func refreshCurrentTime() {
+        if pendingNextSession != nil, playheadHasReachedPendingTrack() {
+            handleTrackFinishedRendering(session: activeDecodeSession, generation: decodeGeneration, force: true)
+        }
         guard let nodeTime = playerNode.lastRenderTime,
               let playerTime = playerNode.playerTime(forNodeTime: nodeTime),
               let startFrame = trackStartFrames[activeDecodeSession] else { return }
@@ -687,8 +710,14 @@ final class AudioPlayerManager: NSObject, ObservableObject {
     /// playback time) — the moment to flip every piece of bookkeeping (index, subqueue, Jellyfin
     /// progress reporting, Now Playing info) over to the next track, matching what the engine
     /// already gaplessly moved on to at the audio level moments earlier.
-    private func handleTrackFinishedRendering(session: Int, generation: Int) {
+    private func handleTrackFinishedRendering(session: Int, generation: Int, force: Bool = false) {
         guard generation == decodeGeneration, session == activeDecodeSession else { return }
+        // The last buffer's completion fires several seconds before its audio is actually heard, which
+        // flipped Now Playing to the next song early. When the next track is already scheduled behind
+        // it, wait for `refreshCurrentTime` to see the playhead cross into that track's first sample.
+        if !force, pendingNextSession.flatMap({ trackStartFrames[$0] }) != nil, !playheadHasReachedPendingTrack() {
+            return
+        }
         trackStartFrames.removeValue(forKey: session)
         sessionStartOffsetFrames.removeValue(forKey: session)
 
