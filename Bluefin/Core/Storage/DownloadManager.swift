@@ -7,9 +7,6 @@
 
 import Combine
 import Foundation
-#if os(iOS)
-import UIKit
-#endif
 
 /// The state a song/album/artist/playlist's download button should show.
 enum DownloadState {
@@ -56,7 +53,6 @@ final class DownloadManager: ObservableObject {
     /// in-app task is waiting on them, so they're tracked separately and refreshed as they land.
     private var restoredItemIds: Set<String> = []
     private var observer: NSObjectProtocol?
-    private var activeObserver: NSObjectProtocol?
 
     private init() {
         observer = NotificationCenter.default.addObserver(
@@ -68,27 +64,6 @@ final class DownloadManager: ObservableObject {
             }
         }
         Task { await syncWithBackgroundSession() }
-        #if os(iOS)
-        // Downloads still queued from before (the continued-processing task expired, or the app was
-        // relaunched): ask again to be kept running, now that the user has the app open.
-        activeObserver = NotificationCenter.default.addObserver(
-            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                guard let self, !self.downloadingItemIds.isEmpty || DownloadQueue.count() > 0 else { return }
-                self.keepRunningInBackground()
-            }
-        }
-        #endif
-    }
-
-    /// Asks iOS to keep the app running while downloads are left (see `ContinuedDownloadTask`).
-    private func keepRunningInBackground() {
-        #if os(iOS)
-        if #available(iOS 26.0, *) {
-            ContinuedDownloadTask.shared.begin()
-        }
-        #endif
     }
 
     /// Picks up whatever happened while the app wasn't running: downloads that finished, ones still
@@ -121,7 +96,6 @@ final class DownloadManager: ObservableObject {
 
     func download(_ song: BaseItemDto) {
         let task = startDownloadTask(for: song)
-        keepRunningInBackground()
         Task {
             await task.value
             if !downloadedItemIds.contains(song.Id) {
@@ -139,10 +113,9 @@ final class DownloadManager: ObservableObject {
         if let group {
             PendingDownloadGroups.add(.init(id: group.id, kind: group.kind.rawValue, name: group.name, songIds: songs.map(\.Id)))
         }
-        keepRunningInBackground()
         Task {
-            // Every song goes into `BackgroundDownloadSession`'s queue at once; it runs a few at a
-            // time and keeps working through the queue while the app is in the background.
+            // Every song is handed to the background session at once — it limits concurrency
+            // itself, and keeps working through the queue while the app is suspended.
             let tasks = songs.map { startDownloadTask(for: $0) }
             for task in tasks { await task.value }
             guard let group else { return }
