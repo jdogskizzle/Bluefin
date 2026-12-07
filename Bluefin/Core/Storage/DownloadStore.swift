@@ -50,11 +50,9 @@ actor DownloadStore {
         return Set(tracks.map(\.id))
     }
 
-    /// Downloads `item` fresh from the server if it isn't already downloaded or in flight, retrying
-    /// a couple of times on failure — across a large batch (e.g. a whole artist), a handful of
-    /// individual requests timing out or hiccuping is common enough that a silent single attempt
-    /// was leaving songs quietly missing. Cooperatively cancellable — `DownloadManager` cancels the
-    /// enclosing `Task`, which is checked between attempts so a cancelled download doesn't retry.
+    /// Downloads `item` fresh from the server if it isn't already downloaded or in flight. Retries
+    /// happen inside `BackgroundDownloadSession` (so they still happen while the app is suspended);
+    /// a `false` here means every attempt failed or the download was cancelled.
     @discardableResult
     func download(item: BaseItemDto) async -> Bool {
         if fetchTrack(id: item.Id) != nil { return true }
@@ -64,17 +62,8 @@ actor DownloadStore {
 
         activeDownloads.insert(item.Id)
         defer { activeDownloads.remove(item.Id) }
-
-        let maxAttempts = 3
-        for attempt in 1...maxAttempts {
-            guard !Task.isCancelled else { return false }
-            if await attemptDownload(item: item, from: remoteURL) {
-                return true
-            }
-            guard attempt < maxAttempts else { return false }
-            try? await Task.sleep(nanoseconds: 500_000_000)
-        }
-        return false
+        guard !Task.isCancelled else { return false }
+        return await attemptDownload(item: item, from: remoteURL)
     }
 
     /// Runs the transfer on `BackgroundDownloadSession` (not `URLSession.shared`) so it keeps going

@@ -7,6 +7,9 @@
 
 import Foundation
 import Combine
+#if canImport(UIKit)
+import UIKit
+#endif
 
 enum JellyfinError: Error, LocalizedError {
     case invalidURL
@@ -99,14 +102,22 @@ class JellyfinAPIClient: ObservableObject {
     }
     
     func loadCredentials() {
-        guard let urlData = KeychainHelper.shared.read(service: "com.bluefin.app", account: "server_url"),
+        let keychain = KeychainHelper.shared
+        guard let urlData = keychain.read(service: "com.bluefin.app", account: "server_url"),
               let urlString = String(data: urlData, encoding: .utf8),
               let url = URL(string: urlString),
-              let tokenData = KeychainHelper.shared.read(service: "com.bluefin.app", account: "access_token"),
+              let tokenData = keychain.read(service: "com.bluefin.app", account: "access_token"),
               let token = String(data: tokenData, encoding: .utf8),
-              let userIdData = KeychainHelper.shared.read(service: "com.bluefin.app", account: "user_id"),
+              let userIdData = keychain.read(service: "com.bluefin.app", account: "user_id"),
               let storedUserId = String(data: userIdData, encoding: .utf8) else {
-            logout()
+            // Launched in the background (to finish downloads) while the keychain is still locked:
+            // the credentials exist, they just can't be read yet. Wait for the unlock instead of
+            // wiping them.
+            if keychain.lastReadWasLocked {
+                reloadCredentialsWhenUnlocked()
+            } else {
+                logout()
+            }
             return
         }
         
@@ -115,6 +126,24 @@ class JellyfinAPIClient: ObservableObject {
         self.userId = storedUserId
         self.isAuthorized = true
         self.selectedLibraryId = UserDefaults.standard.string(forKey: selectedLibraryDefaultsKey)
+    }
+
+    private var unlockObserver: NSObjectProtocol?
+
+    private func reloadCredentialsWhenUnlocked() {
+        #if canImport(UIKit)
+        guard unlockObserver == nil else { return }
+        unlockObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if let observer = self.unlockObserver { NotificationCenter.default.removeObserver(observer) }
+                self.unlockObserver = nil
+                self.loadCredentials()
+            }
+        }
+        #endif
     }
 
     func logout() {

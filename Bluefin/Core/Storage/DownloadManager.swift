@@ -49,17 +49,34 @@ final class DownloadManager: ObservableObject {
     @Published private(set) var downloadedGroups: [DownloadedGroupSummary] = []
 
     private var downloadTasks: [String: Task<Void, Never>] = [:]
-    /// Starting every song in a large batch (e.g. a whole artist) at once was overwhelming the
-    /// connection and making individual requests more likely to time out — which silently dropped
-    /// songs from the batch with no indication anything had gone wrong. Downloads within a batch
-    /// now run in chunks of this size instead.
-    private static let maxConcurrentDownloads = 4
+    /// Songs the background session is still transferring for an earlier launch of the app — no
+    /// in-app task is waiting on them, so they're tracked separately and refreshed as they land.
+    private var restoredItemIds: Set<String> = []
+    private var observer: NSObjectProtocol?
 
     private init() {
-        Task {
-            await refreshDownloadedIds()
-            await refreshDownloadedGroups()
+        observer = NotificationCenter.default.addObserver(
+            forName: BackgroundDownloadSession.didChangeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                Task { await self.syncWithBackgroundSession() }
+            }
         }
+        Task { await syncWithBackgroundSession() }
+    }
+
+    /// Picks up whatever happened while the app wasn't running: downloads that finished, ones still
+    /// in flight from a previous launch, and album/artist/playlist batches now complete.
+    private func syncWithBackgroundSession() async {
+        let inFlight = await BackgroundDownloadSession.shared.inFlightItemIds()
+        let orphaned = inFlight.subtracting(downloadTasks.keys)
+        downloadingItemIds.subtract(restoredItemIds.subtracting(orphaned))
+        restoredItemIds = orphaned
+        downloadingItemIds.formUnion(orphaned)
+        await PendingDownloadGroups.resolve(inFlightIds: inFlight)
+        await refreshDownloadedIds()
+        await refreshDownloadedGroups()
     }
 
     func state(for itemId: String) -> DownloadState {
@@ -91,9 +108,18 @@ final class DownloadManager: ObservableObject {
     /// has actually finished downloading, so the Library "Downloads" section shows just that one
     /// artist/album/playlist rather than every song inside it individually.
     func download(_ songs: [BaseItemDto], group: DownloadGroupInfo? = nil) {
+        // Persisted first, so the group is still recorded if iOS terminates the app before the
+        // batch finishes (see `PendingDownloadGroups`).
+        if let group {
+            PendingDownloadGroups.add(.init(id: group.id, kind: group.kind.rawValue, name: group.name, songIds: songs.map(\.Id)))
+        }
         Task {
-            await downloadBounded(songs)
+            // Every song is handed to the background session at once — it limits concurrency
+            // itself, and keeps working through the queue while the app is suspended.
+            let tasks = songs.map { startDownloadTask(for: $0) }
+            for task in tasks { await task.value }
             guard let group else { return }
+            PendingDownloadGroups.remove(id: group.id)
 
             let succeededIds = songs.map(\.Id).filter { downloadedItemIds.contains($0) }
             guard !succeededIds.isEmpty else {
@@ -110,19 +136,10 @@ final class DownloadManager: ObservableObject {
         }
     }
 
-    /// Runs a batch's downloads in bounded-size chunks rather than all at once (see
-    /// `maxConcurrentDownloads`), awaiting each chunk before starting the next.
-    private func downloadBounded(_ songs: [BaseItemDto]) async {
-        var startIndex = 0
-        while startIndex < songs.count {
-            let endIndex = min(startIndex + Self.maxConcurrentDownloads, songs.count)
-            let tasks = songs[startIndex..<endIndex].map { startDownloadTask(for: $0) }
-            for task in tasks { await task.value }
-            startIndex = endIndex
-        }
-    }
-
     func cancelDownload(_ song: BaseItemDto) {
+        if restoredItemIds.remove(song.Id) != nil {
+            BackgroundDownloadSession.shared.cancel(itemId: song.Id)
+        }
         downloadTasks[song.Id]?.cancel()
         downloadTasks[song.Id] = nil
         downloadingItemIds.remove(song.Id)
@@ -189,7 +206,7 @@ final class DownloadManager: ObservableObject {
     @discardableResult
     private func startDownloadTask(for song: BaseItemDto) -> Task<Void, Never> {
         if let existing = downloadTasks[song.Id] { return existing }
-        guard !downloadedItemIds.contains(song.Id) else { return Task {} }
+        guard !downloadedItemIds.contains(song.Id), !restoredItemIds.contains(song.Id) else { return Task {} }
 
         downloadingItemIds.insert(song.Id)
         let task = Task { [weak self] in
