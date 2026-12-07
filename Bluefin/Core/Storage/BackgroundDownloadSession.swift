@@ -47,20 +47,17 @@ nonisolated struct DownloadTaskPayload: Codable {
 /// independently of the app's process — while it's backgrounded, suspended, the screen is locked,
 /// or after iOS has terminated it.
 ///
-/// Everything that has to happen for a batch to finish lives *in the session*, not in app code:
-/// - Every song in a batch is handed to the session up front; the session itself limits how many
-///   run at once (`httpMaximumConnectionsPerHost`). Throttling in-app (start 4, await, start 4…)
-///   stalled the moment the app was suspended, so only the first few songs ever downloaded unless
-///   the app stayed open.
-/// - Retries are re-enqueued from the delegate callback itself, with the attempt count carried in
-///   the task's payload, so a failure while the app is suspended still gets retried.
+/// Only `maxInFlight` transfers are ever in the session at once; the rest wait in a persisted queue
+/// (`DownloadQueue`). Each transcoded download makes the Jellyfin server run its own ffmpeg job, and
+/// `httpMaximumConnectionsPerHost` doesn't bound that — over HTTP/2 every request shares one
+/// connection — so handing a whole artist to the session at once started hundreds of transcodes and
+/// stalled everything. The queue is refilled from the delegate callbacks, not from in-app tasks, so
+/// it keeps advancing whenever iOS wakes the app to deliver finished transfers — including after a
+/// termination. Retries go back on the front of the same queue.
 ///
 /// Two completion paths exist because the app itself may or may not still be alive when a transfer
 /// finishes: if it's still running, `download(remoteURL:payload:)`'s continuation resumes normally;
-/// if iOS terminated the app and only relaunched it to deliver the finished transfer (see
-/// `AppDelegate.application(_:handleEventsForBackgroundURLSession:completionHandler:)`), there's no
-/// continuation waiting, so the delegate callback finalizes the download itself instead, using the
-/// task's own `taskDescription` (see `DownloadTaskPayload`) to know what it was for.
+/// if not, the delegate finalizes the download itself from the task's `taskDescription`.
 final class BackgroundDownloadSession: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     static let shared = BackgroundDownloadSession()
 
@@ -70,13 +67,15 @@ final class BackgroundDownloadSession: NSObject, URLSessionDownloadDelegate, @un
 
     private static let sessionIdentifier = "com.bluefin.downloads"
     private static let maxAttempts = 3
+    /// Matches what the app ran before background downloads, which the server handled fine.
+    private static let maxInFlight = 4
 
     private lazy var session: URLSession = {
         let configuration = URLSessionConfiguration.background(withIdentifier: Self.sessionIdentifier)
         configuration.sessionSendsLaunchEvents = true
         configuration.isDiscretionary = false
         configuration.allowsCellularAccess = true
-        configuration.httpMaximumConnectionsPerHost = 4
+        configuration.httpMaximumConnectionsPerHost = Self.maxInFlight
         return URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
     }()
 
@@ -88,6 +87,11 @@ final class BackgroundDownloadSession: NSObject, URLSessionDownloadDelegate, @un
     /// Cold-path finalizations still writing to the store; the background completion handler waits
     /// for these so iOS doesn't suspend the app halfway through recording a finished download.
     private var pendingFinalizations: [Task<Void, Never>] = []
+    /// Tasks this class cancelled only to move them back into the queue — their cancellation isn't
+    /// a failure.
+    private var requeuedTaskIds: Set<Int> = []
+    private var isPumping = false
+    private var needsPump = false
 
     /// Handed in by `AppDelegate` when iOS relaunches the app specifically to deliver background
     /// session events; called once every pending delegate callback has been replayed.
@@ -97,30 +101,45 @@ final class BackgroundDownloadSession: NSObject, URLSessionDownloadDelegate, @un
         super.init()
     }
 
-    /// Ensures the background session exists — called once at launch so a relaunch-to-deliver-events
-    /// reconnects to the same session immediately rather than waiting for the first download request.
+    /// Reconnects to the background session at launch and resumes the queue. Also trims a session
+    /// holding more than `maxInFlight` tasks (build 24 enqueued whole batches at once) back to the
+    /// limit, moving the excess into the queue.
     func activate() {
-        _ = session
+        session.getAllTasks { tasks in
+            let active = tasks
+                .filter { $0.state == .running || $0.state == .suspended }
+                .sorted { $0.taskIdentifier < $1.taskIdentifier }
+            let excess = active.dropFirst(Self.maxInFlight)
+            var entries: [DownloadQueue.Entry] = []
+            for task in excess {
+                guard let url = task.originalRequest?.url,
+                      let payload = DownloadTaskPayload.decode(from: task.taskDescription) else { continue }
+                entries.append(.init(url: url, payload: payload))
+            }
+            self.lock.lock()
+            self.requeuedTaskIds.formUnion(excess.map(\.taskIdentifier))
+            self.lock.unlock()
+            DownloadQueue.append(entries)
+            excess.forEach { $0.cancel() }
+            Task { await self.pump() }
+        }
     }
 
-    /// IDs of songs the session is still transferring — including ones started by an earlier launch.
+    /// IDs of songs still waiting or transferring — including ones started by an earlier launch.
     func inFlightItemIds() async -> Set<String> {
         let tasks = await session.allTasks
-        return Set(tasks.compactMap { task in
+        var ids = Set(tasks.compactMap { task -> String? in
             guard task.state == .running || task.state == .suspended else { return nil }
             return DownloadTaskPayload.decode(from: task.taskDescription)?.id
         })
+        ids.formUnion(DownloadQueue.itemIds())
+        return ids
     }
 
-    /// Starts a background transfer, resuming once the file is safely relocated to a stable
+    /// Queues a background transfer, resuming once the file is safely relocated to a stable
     /// temporary location — the location the delegate hands back is deleted the instant its callback
     /// returns, so this hands back a copy the caller owns. Retries happen inside the session; this
     /// only throws once every attempt has failed or the download was cancelled.
-    ///
-    /// Wrapped in `withTaskCancellationHandler` deliberately: unlike `URLSession.shared`'s async
-    /// convenience methods, a manually-created `URLSessionDownloadTask` doesn't stop on its own when
-    /// the enclosing Swift `Task` is cancelled (e.g. via "Cancel Download") — this is what actually
-    /// cancels the underlying transfer (whichever retry it's on), surfacing as a thrown error.
     func download(remoteURL: URL, payload: DownloadTaskPayload) async throws -> (fileURL: URL, response: HTTPURLResponse?) {
         let itemId = payload.id
         return try await withTaskCancellationHandler {
@@ -128,26 +147,57 @@ final class BackgroundDownloadSession: NSObject, URLSessionDownloadDelegate, @un
                 lock.lock()
                 continuations[itemId] = continuation
                 lock.unlock()
-                enqueue(url: remoteURL, payload: payload)
+                DownloadQueue.append([.init(url: remoteURL, payload: payload)])
+                Task { await self.pump() }
             }
         } onCancel: {
-            self.cancelTasks(forItemId: itemId)
+            self.cancel(itemId: itemId)
         }
     }
 
-    private func enqueue(url: URL, payload: DownloadTaskPayload) {
-        let task = session.downloadTask(with: url)
-        task.taskDescription = payload.jsonString
-        task.resume()
-    }
-
-    func cancel(itemId: String) { cancelTasks(forItemId: itemId) }
-
-    private func cancelTasks(forItemId itemId: String) {
+    /// Cancels a download whether it's still queued or already transferring.
+    func cancel(itemId: String) {
+        if DownloadQueue.remove(itemId: itemId) {
+            takeContinuation(for: itemId)?.resume(throwing: CancellationError())
+        }
         session.getAllTasks { tasks in
             for task in tasks where DownloadTaskPayload.decode(from: task.taskDescription)?.id == itemId {
                 task.cancel()
             }
+        }
+    }
+
+    /// Tops the session back up to `maxInFlight` transfers from the queue. Serialized: a pump that
+    /// arrives while one is running just makes that one go around again.
+    private func pump() async {
+        let shouldRun = lock.withLock { () -> Bool in
+            if isPumping {
+                needsPump = true
+                return false
+            }
+            isPumping = true
+            return true
+        }
+        guard shouldRun else { return }
+
+        while true {
+            let tasks = await session.allTasks
+            let active = tasks.filter { $0.state == .running || $0.state == .suspended }.count
+            for entry in DownloadQueue.popFirst(Self.maxInFlight - active) {
+                let task = session.downloadTask(with: entry.url)
+                task.taskDescription = entry.payload.jsonString
+                task.resume()
+            }
+
+            let goAgain = lock.withLock { () -> Bool in
+                if needsPump {
+                    needsPump = false
+                    return true
+                }
+                isPumping = false
+                return false
+            }
+            if !goAgain { return }
         }
     }
 
@@ -183,12 +233,18 @@ final class BackgroundDownloadSession: NSObject, URLSessionDownloadDelegate, @un
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        guard let error else { return }
-        retryOrFail(task, error: error)
+        lock.lock()
+        let wasRequeued = requeuedTaskIds.remove(task.taskIdentifier) != nil
+        lock.unlock()
+        if let error, !wasRequeued {
+            retryOrFail(task, error: error)
+        }
+        // A slot just opened up.
+        track(Task { await self.pump() })
     }
 
-    /// Re-enqueues a failed transfer (from inside the delegate, so it works with the app suspended)
-    /// until it runs out of attempts, then reports the failure to whoever is waiting — if anyone.
+    /// Puts a failed transfer back at the front of the queue until it runs out of attempts, then
+    /// reports the failure to whoever is waiting — if anyone.
     private func retryOrFail(_ task: URLSessionTask, error: Error) {
         guard let payload = DownloadTaskPayload.decode(from: task.taskDescription) else { return }
         let cancelled = (error as? URLError)?.code == .cancelled
@@ -197,7 +253,7 @@ final class BackgroundDownloadSession: NSObject, URLSessionDownloadDelegate, @un
         if !cancelled, attempt < Self.maxAttempts, let url = task.originalRequest?.url {
             var next = payload
             next.attempt = attempt + 1
-            enqueue(url: url, payload: next)
+            DownloadQueue.prepend(.init(url: url, payload: next))
             return
         }
 
@@ -209,13 +265,19 @@ final class BackgroundDownloadSession: NSObject, URLSessionDownloadDelegate, @un
     }
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
-        lock.lock()
-        let finalizations = pendingFinalizations
-        pendingFinalizations.removeAll()
-        lock.unlock()
-
         Task {
-            for finalization in finalizations { await finalization.value }
+            // Drain everything the replayed callbacks started — including the pumps that hand the
+            // session its next batch, which must happen before iOS suspends the app again.
+            while true {
+                let work = lock.withLock {
+                    let work = pendingFinalizations
+                    pendingFinalizations.removeAll()
+                    return work
+                }
+                if work.isEmpty { break }
+                for item in work { await item.value }
+            }
+            await self.pump()
             // A batch that finished entirely in the background still needs its album/artist/playlist
             // recorded, since the in-app code that would have done it may no longer exist.
             await PendingDownloadGroups.resolve(inFlightIds: await self.inFlightItemIds())
@@ -242,6 +304,74 @@ final class BackgroundDownloadSession: NSObject, URLSessionDownloadDelegate, @un
         lock.lock()
         defer { lock.unlock() }
         return continuations.removeValue(forKey: itemId)
+    }
+}
+
+/// Songs waiting for a slot in `BackgroundDownloadSession`, persisted so the queue survives the app
+/// being terminated in the background and resumes on the next launch or wake.
+nonisolated enum DownloadQueue {
+    struct Entry: Codable {
+        let url: URL
+        let payload: DownloadTaskPayload
+    }
+
+    private static let defaultsKey = "com.bluefin.downloads.queue"
+    private static let lock = NSLock()
+
+    static func append(_ entries: [Entry]) {
+        guard !entries.isEmpty else { return }
+        update { queue in
+            let ids = Set(entries.map(\.payload.id))
+            queue.removeAll { ids.contains($0.payload.id) }
+            queue.append(contentsOf: entries)
+        }
+    }
+
+    static func prepend(_ entry: Entry) {
+        update { queue in
+            queue.removeAll { $0.payload.id == entry.payload.id }
+            queue.insert(entry, at: 0)
+        }
+    }
+
+    static func popFirst(_ count: Int) -> [Entry] {
+        guard count > 0 else { return [] }
+        var popped: [Entry] = []
+        update { queue in
+            popped = Array(queue.prefix(count))
+            queue.removeFirst(popped.count)
+        }
+        return popped
+    }
+
+    @discardableResult
+    static func remove(itemId: String) -> Bool {
+        var removed = false
+        update { queue in
+            let before = queue.count
+            queue.removeAll { $0.payload.id == itemId }
+            removed = queue.count != before
+        }
+        return removed
+    }
+
+    static func itemIds() -> Set<String> {
+        lock.lock()
+        defer { lock.unlock() }
+        return Set(load().map(\.payload.id))
+    }
+
+    private static func load() -> [Entry] {
+        guard let data = UserDefaults.standard.data(forKey: defaultsKey) else { return [] }
+        return (try? JSONDecoder().decode([Entry].self, from: data)) ?? []
+    }
+
+    private static func update(_ change: (inout [Entry]) -> Void) {
+        lock.lock()
+        defer { lock.unlock() }
+        var queue = load()
+        change(&queue)
+        UserDefaults.standard.set(try? JSONEncoder().encode(queue), forKey: defaultsKey)
     }
 }
 
