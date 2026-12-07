@@ -91,13 +91,14 @@ actor CacheManager {
         guard let track = fetchTrack(id: itemId),
             track.isDownloaded,
             let path = track.localFilePath,
-            FileManager.default.fileExists(atPath: path)
+            case let url = fileURL(for: path),
+            FileManager.default.fileExists(atPath: url.path)
         else {
             return nil
         }
         track.lastAccessedDate = .now
         try? modelContext.save()
-        return URL(fileURLWithPath: path)
+        return url
     }
 
     /// Cached lyrics if present, otherwise fetches from the server and persists the result
@@ -277,9 +278,15 @@ actor CacheManager {
         try? modelContext.save()
     }
 
+    /// Stored paths are absolute, but the app's container can move (e.g. on an app update) — only
+    /// the file name is trusted; the directory is today's.
+    private func fileURL(for storedPath: String) -> URL {
+        cacheDirectoryURL.appendingPathComponent((storedPath as NSString).lastPathComponent)
+    }
+
     private func evict(_ track: CachedTrack) {
         if let path = track.localFilePath {
-            try? FileManager.default.removeItem(atPath: path)
+            try? FileManager.default.removeItem(at: fileURL(for: path))
         }
         track.isDownloaded = false
         track.localFilePath = nil

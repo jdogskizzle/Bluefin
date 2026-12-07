@@ -38,10 +38,9 @@ actor DownloadStore {
     }
 
     func localFileURL(forItemId itemId: String) -> URL? {
-        guard let track = fetchTrack(id: itemId), FileManager.default.fileExists(atPath: track.localFilePath) else {
-            return nil
-        }
-        return URL(fileURLWithPath: track.localFilePath)
+        guard let track = fetchTrack(id: itemId) else { return nil }
+        let url = fileURL(for: track.localFilePath)
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
     func downloadedTrackIds() -> Set<String> {
@@ -134,7 +133,7 @@ actor DownloadStore {
 
     func remove(itemId: String) {
         guard let track = fetchTrack(id: itemId) else { return }
-        try? FileManager.default.removeItem(atPath: track.localFilePath)
+        try? FileManager.default.removeItem(at: fileURL(for: track.localFilePath))
         modelContext.delete(track)
         deleteGroups(containingSongId: itemId)
         try? modelContext.save()
@@ -144,7 +143,7 @@ actor DownloadStore {
         let descriptor = FetchDescriptor<DownloadedTrack>()
         let tracks = (try? modelContext.fetch(descriptor)) ?? []
         for track in tracks {
-            try? FileManager.default.removeItem(atPath: track.localFilePath)
+            try? FileManager.default.removeItem(at: fileURL(for: track.localFilePath))
             modelContext.delete(track)
         }
         let groupDescriptor = FetchDescriptor<DownloadedGroup>()
@@ -233,7 +232,7 @@ actor DownloadStore {
         let tracks = (try? modelContext.fetch(trackDescriptor)) ?? []
         var removedCount = 0
         for track in tracks where !validSongIds.contains(track.id) || songIdsToRemove.contains(track.id) {
-            try? FileManager.default.removeItem(atPath: track.localFilePath)
+            try? FileManager.default.removeItem(at: fileURL(for: track.localFilePath))
             modelContext.delete(track)
             removedCount += 1
         }
@@ -251,6 +250,13 @@ actor DownloadStore {
         let descriptor = FetchDescriptor<DownloadedTrack>()
         let tracks = (try? modelContext.fetch(descriptor)) ?? []
         return tracks.reduce(Int64(0)) { $0 + $1.fileSizeBytes }
+    }
+
+    /// `localFilePath` is stored as an absolute path, but iOS can move the app's data container
+    /// (e.g. on an app update), leaving every stored path pointing nowhere — so downloads read as
+    /// missing and played by streaming. Only the file name is trusted; the directory is today's.
+    private func fileURL(for storedPath: String) -> URL {
+        downloadsDirectoryURL.appendingPathComponent((storedPath as NSString).lastPathComponent)
     }
 
     private func fetchTrack(id: String) -> DownloadedTrack? {
