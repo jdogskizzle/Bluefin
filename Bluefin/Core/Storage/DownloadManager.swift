@@ -136,6 +136,40 @@ final class DownloadManager: ObservableObject {
         }
     }
 
+    /// Downloads several artists/albums/playlists at once (Quick Download), recording each as its
+    /// own group, with one summary toast at the end instead of one per group.
+    func download(batch: [(songs: [BaseItemDto], group: DownloadGroupInfo)]) {
+        let batch = batch.filter { !$0.songs.isEmpty }
+        guard !batch.isEmpty else { return }
+        for entry in batch {
+            PendingDownloadGroups.add(.init(
+                id: entry.group.id, kind: entry.group.kind.rawValue, name: entry.group.name, songIds: entry.songs.map(\.Id)
+            ))
+        }
+        Task {
+            // Started all at once: `BackgroundDownloadSession` queues them and runs a few at a time.
+            let tasks = batch.map { entry in entry.songs.map { startDownloadTask(for: $0) } }
+            var incomplete = 0
+            for (entry, groupTasks) in zip(batch, tasks) {
+                for task in groupTasks { await task.value }
+                PendingDownloadGroups.remove(id: entry.group.id)
+                let succeededIds = entry.songs.map(\.Id).filter { downloadedItemIds.contains($0) }
+                if succeededIds.count < entry.songs.count { incomplete += 1 }
+                guard !succeededIds.isEmpty else { continue }
+                await DownloadStore.shared.recordGroup(
+                    id: entry.group.id, kind: entry.group.kind.rawValue, name: entry.group.name, songIds: succeededIds
+                )
+            }
+            await refreshDownloadedGroups()
+            let noun = batch.count == 1 ? batch[0].group.name : "\(batch.count) items"
+            if incomplete > 0 {
+                ToastCenter.shared.show("Some songs in \(incomplete) of \(batch.count) items couldn't be downloaded", isError: true)
+            } else {
+                ToastCenter.shared.show("Downloaded \(noun)")
+            }
+        }
+    }
+
     func cancelDownload(_ song: BaseItemDto) {
         if restoredItemIds.remove(song.Id) != nil {
             BackgroundDownloadSession.shared.cancel(itemId: song.Id)

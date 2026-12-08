@@ -17,6 +17,7 @@ struct DownloadsView: View {
     @State private var downloadedAlbums: [BaseItemDto] = []
     @State private var downloadedPlaylists: [BaseItemDto] = []
     @State private var individualSongs: [BaseItemDto] = []
+    @State private var showQuickDownload = false
 
     private var isEmpty: Bool {
         downloadedArtists.isEmpty && downloadedAlbums.isEmpty && downloadedPlaylists.isEmpty && individualSongs.isEmpty
@@ -25,11 +26,14 @@ struct DownloadsView: View {
     var body: some View {
         Group {
             if isEmpty {
-                ContentUnavailableView(
-                    "No Downloads",
-                    systemImage: "arrow.down.circle",
-                    description: Text("Download a song, album, artist, or playlist to see it here.")
-                )
+                ContentUnavailableView {
+                    Label("No Downloads", systemImage: "arrow.down.circle")
+                } description: {
+                    Text("Download a song, album, artist, or playlist to see it here.")
+                } actions: {
+                    Button("Quick Download") { showQuickDownload = true }
+                        .buttonStyle(.borderedProminent)
+                }
             } else {
                 List {
                     if !downloadedArtists.isEmpty {
@@ -69,6 +73,18 @@ struct DownloadsView: View {
             }
         }
         .navigationTitle("Downloads")
+        .toolbar {
+            ToolbarItem(placement: .trailingBar) {
+                Button {
+                    showQuickDownload = true
+                } label: {
+                    Label("Quick Download", systemImage: "arrow.down.circle.dotted")
+                }
+            }
+        }
+        .sheet(isPresented: $showQuickDownload) {
+            QuickDownloadView()
+        }
         .task(id: downloadManager.downloadedItemIds) {
             await reload()
         }
