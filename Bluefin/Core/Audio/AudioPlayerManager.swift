@@ -386,9 +386,17 @@ final class AudioPlayerManager: NSObject, ObservableObject {
         }
     }
 
+    /// Fired when the output hardware changes — notably when CarPlay connects and takes over the
+    /// route. The engine stops itself *and* `playerNode` stops playing; restarting only the engine
+    /// left `isPlaying` true with no sound until the user paused and played again. Restart both,
+    /// exactly as that pause/play did.
     private func handleEngineConfigurationChange() {
-        guard isPlaying, !engine.isRunning else { return }
-        try? engine.start()
+        guard isPlaying else { return }
+        try? AVAudioSession.sharedInstance().setActive(true)
+        if !engine.isRunning {
+            try? engine.start()
+        }
+        playerNode.play()
     }
     #endif
 
@@ -542,6 +550,11 @@ final class AudioPlayerManager: NSObject, ObservableObject {
     }
 
     func resume() {
+        #if canImport(UIKit)
+        // The session can be left inactive by an interruption or a route handover (e.g. CarPlay's
+        // auto-resume on connect); starting the engine against an inactive session plays nothing.
+        try? AVAudioSession.sharedInstance().setActive(true)
+        #endif
         if !engine.isRunning {
             try? engine.start()
         }
@@ -621,6 +634,9 @@ final class AudioPlayerManager: NSObject, ObservableObject {
             self.sessionStartOffsetFrames[session] = AVAudioFramePosition((resumeAt ?? 0) * self.canonicalFormat.sampleRate)
             self.beginScheduling(feeder: feeder, session: session, generation: generation)
 
+            #if canImport(UIKit)
+            if autoplay { try? AVAudioSession.sharedInstance().setActive(true) }
+            #endif
             if !self.engine.isRunning {
                 try? self.engine.start()
             }
